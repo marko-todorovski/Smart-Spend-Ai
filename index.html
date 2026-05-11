@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartSpend AI</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+  <script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+</head>
+<body>
+  <div class="app" style="display:none">
+    <div class="sidebar-overlay" id="sidebar-overlay" onclick="closeSidebar()"></div>
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand">
+        <span class="brand-smart">Smart</span><span class="brand-spend">Spend</span><span class="brand-ai"> AI</span>
+        <button class="sidebar-close" onclick="closeSidebar()" aria-label="Close menu"><i class="ti ti-x"></i></button>
+      </div>
+      <nav class="sidebar-nav">
+        <button class="nav-item active" data-tab="overview" onclick="closeSidebar()"><i class="ti ti-layout-dashboard"></i> Overview</button>
+        <button class="nav-item" data-tab="forecast" onclick="closeSidebar()"><i class="ti ti-chart-line"></i> Forecast</button>
+        <button class="nav-item" data-tab="alerts" onclick="closeSidebar()"><i class="ti ti-bell"></i> Alerts<span class="nav-badge" id="nav-alert-count">0</span></button>
+        <button class="nav-item" data-tab="goals" onclick="closeSidebar()"><i class="ti ti-target"></i> Goals</button>
+        <button class="nav-item" data-tab="subscriptions" onclick="closeSidebar()"><i class="ti ti-refresh"></i> Subscriptions</button>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="ai-status"><span class="ai-dot"></span> AI engine active</div>
+        <button onclick="openApiSettings()" class="sidebar-action-btn"><i class="ti ti-brand-claude" style="font-size:14px"></i> Claude AI settings</button>
+        <button id="plaid-connect-btn" onclick="openPlaidLink()" class="sidebar-action-btn"><i class="ti ti-building-bank" style="font-size:14px"></i> Connect bank (Plaid)</button>
+        <button id="notif-btn" onclick="openNotifSettings()" class="sidebar-action-btn" title="Email alerts: OFF"><i class="ti ti-mail" style="font-size:14px"></i> Email alerts</button>
+        <div class="sim-control">
+          <label>Simulation speed</label>
+          <input type="range" min="1" max="5" value="2" step="1" id="speed-slider" />
+          <span id="speed-label">Normal</span>
+        </div>
+        <div class="user-row">
+          <div class="user-avatar" id="user-avatar">A</div>
+          <div class="user-info">
+            <div class="user-name" id="header-username">Andrej &amp; Team</div>
+            <button onclick="logout()" class="logout-btn">Sign out</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="hamburger" onclick="openSidebar()" aria-label="Open menu"><i class="ti ti-menu-2"></i></button>
+          <div>
+            <p class="greeting">Good morning,</p>
+            <h1 class="username" id="topbar-name">Andrej &amp; Team 👋</h1>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <button id="report-btn" onclick="downloadReport()" class="report-btn">
+            <i class="ti ti-file-download" style="font-size:14px"></i>
+            <span class="report-btn-text">Download report</span>
+          </button>
+          <div class="live-pill"><span class="live-dot"></span> Live demo</div>
+        </div>
+      </header>
+
+      <section id="tab-overview" class="tab-section active">
+        <div class="metrics">
+          <div class="met"><div class="met-l">Spent this month</div><div class="met-v" id="m-spent">$0</div><div class="met-s" id="m-spent-s">—</div></div>
+          <div class="met"><div class="met-l">Auto-saved</div><div class="met-v" id="m-saved">$640</div><div class="met-s" style="color:var(--teal)">on track</div></div>
+          <div class="met"><div class="met-l">Transactions</div><div class="met-v" id="m-txns">0</div><div class="met-s">this month</div></div>
+          <div class="met"><div class="met-l">Risk score</div><div class="met-v" id="m-risk">1.0</div><div class="met-s" id="m-risk-s" style="color:var(--teal)">low</div></div>
+        </div>
+        <div class="grid-2">
+          <div class="card"><div class="card-hd"><span class="card-title">Spending by category</span></div><div id="spend-cats" class="spend-rows"></div></div>
+          <div class="card"><div class="card-hd"><span class="card-title">Live transactions</span><button class="chip" onclick="clearTxns()">Clear</button></div><div id="txn-feed" class="txn-list"><p class="empty-state">Waiting for transactions…</p></div></div>
+        </div>
+      </section>
+
+      <section id="tab-forecast" class="tab-section">
+        <div class="card">
+          <div class="card-hd"><span class="card-title">AI expense forecast – next 6 months</span></div>
+          <div class="legend">
+            <span><span class="leg-sq" style="background:#1D9E75"></span>Actual</span>
+            <span><span class="leg-sq" style="background:#378ADD;outline:1px dashed #378ADD;outline-offset:1px"></span>Predicted</span>
+            <span><span class="leg-sq" style="background:#D4537E"></span>Budget limit</span>
+          </div>
+          <div style="position:relative;height:260px"><canvas id="fcChart" role="img" aria-label="Expense forecast chart">Loading…</canvas></div>
+        </div>
+        <div class="card"><div class="card-hd"><span class="card-title">AI insights</span></div><div id="ai-insights" class="insights-list"></div></div>
+      </section>
+
+      <section id="tab-alerts" class="tab-section">
+        <div id="alert-feed" class="alert-list"><p class="empty-state">No alerts yet — demo is running…</p></div>
+      </section>
+
+      <section id="tab-goals" class="tab-section">
+        <div class="goals-grid" id="goals-grid"></div>
+        <button class="action-btn" onclick="alert('Connect Claude API to generate a personalised savings plan!')"><i class="ti ti-plus"></i> Add new goal</button>
+      </section>
+
+      <section id="tab-subscriptions" class="tab-section">
+        <div class="metrics">
+          <div class="met"><div class="met-l">Total subs</div><div class="met-v">11</div><div class="met-s">detected</div></div>
+          <div class="met"><div class="met-l">Monthly cost</div><div class="met-v">$164</div><div class="met-s">$1,968/yr</div></div>
+          <div class="met"><div class="met-l">Cancellable</div><div class="met-v" style="color:var(--red)">6</div><div class="met-s">AI recommended</div></div>
+          <div class="met"><div class="met-l">Could save</div><div class="met-v" id="sub-save" style="color:var(--teal)">$0</div><div class="met-s">per month</div></div>
+        </div>
+        <div class="insight-box">
+          <div class="ins-row"><div class="ins-ico danger"><i class="ti ti-alert-triangle"></i></div><div class="ins-text">You have 2 duplicate streaming services (Netflix + Disney+). <span>Recommendation: keep one, cancel the other — save $22/mo.</span></div></div>
+          <div class="ins-row"><div class="ins-ico warn"><i class="ti ti-clock"></i></div><div class="ins-text">3 subscriptions haven't been used in over 45 days. <span>Duolingo Plus, Calm, and Adobe Stock detected as inactive.</span></div></div>
+          <div class="ins-row"><div class="ins-ico ok"><i class="ti ti-trending-up"></i></div><div class="ins-text">Cancelling AI-flagged subs would free up <strong>$97/mo</strong> — enough to hit your Europe trip goal 3 months faster.</div></div>
+        </div>
+        <div class="filters">
+          <button class="fil active" onclick="filterSubs('all',this)">All (11)</button>
+          <button class="fil" onclick="filterSubs('cancel',this)">Cancel these (6)</button>
+          <button class="fil" onclick="filterSubs('keep',this)">Keep (5)</button>
+        </div>
+        <div id="sub-list" class="sub-list"></div>
+        <div id="savings-banner" class="savings-banner" style="display:none">
+          <i class="ti ti-circle-check"></i>
+          <div><div class="sb-text">Nice! You've cancelled <span id="sb-count">0</span> subscriptions</div><div class="sb-sub">Keep going to maximise savings</div></div>
+          <div class="sb-amt" id="sb-amt">$0/mo saved</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="js/data.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/claude.js"></script>
+  <script src="js/plaid.js"></script>
+  <script src="js/report.js"></script>
+  <script src="js/notifications.js"></script>
+  <script src="js/auth.js"></script>
+  <script>
+    function openSidebar()  { document.getElementById('sidebar').classList.add('open'); document.getElementById('sidebar-overlay').classList.add('visible'); document.body.style.overflow='hidden'; }
+    function closeSidebar() { document.getElementById('sidebar').classList.remove('open'); document.getElementById('sidebar-overlay').classList.remove('visible'); document.body.style.overflow=''; }
+    document.addEventListener('DOMContentLoaded', () => {
+      const saved = localStorage.getItem('ss_user');
+      if (saved) { try { const u=JSON.parse(saved); const el=document.getElementById('topbar-name'); if(el) el.textContent=u.name+' 👋'; } catch(e){} }
+    });
+  </script>
+</body>
+</html>
